@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.env
+
+# Media & generated data
+data/*.mp4
+data/*.avi
+data/*.mkv
+snapshots/
+*.db
+
+# Model weights
+*.pt
+*.onnx
