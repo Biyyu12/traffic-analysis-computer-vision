@@ -3,8 +3,8 @@ opencv-python>=4.9.0
 numpy>=1.24.0,<2.0.0
 PyYAML>=6.0.1
 
-# --- Milestone 2+: CV Detection & Tracking (install when ready) ---
-# ultralytics>=8.3.0
+# --- Milestone 2+: CV Detection & Tracking ---
+ultralytics>=8.3.0
 
 # --- Milestone 4+: API & Database ---
 # fastapi>=0.115.0

@@ -10,6 +10,7 @@ data/*.avi
 data/*.mkv
 snapshots/
 *.db
+point.md
 
 # Model weights
 *.pt

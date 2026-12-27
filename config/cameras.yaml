@@ -5,20 +5,40 @@ cameras:
   - id: cam-01
     name: Simpang Utama (Sample MP4)
     # Bisa berupa: path file MP4 ("data/sample.mp4"), angka webcam (0), atau URL RTSP ("rtsp://...")
-    source: data/sample.mp4
+    source: data/sample-wrong-way.mp4
     loop: true # Jika MP4 habis, ulang dari awal agar mudah diuji
 
     # Optimasi Edge Computing (lihat docs/adr/0001-edge-friendly-cv-pipeline.md)
     inference:
-      imgsz: 640 # Bisa diturunkan ke 416 atau 320 di perangkat edge terbatas
-      target_fps: 5 # Batas frame/detik yang diproses (frame skipping otomatis)
+      imgsz: 960 # Bisa diturunkan ke 640/416/320 di perangkat edge terbatas
+      target_fps: 10 # Batas frame/detik yang diproses (frame skipping otomatis)
+      conf: 0.51 # Ambang minimum confidence (mengurangi false positive billboard->bus)
 
     # Batas kecepatan (km/jam) untuk rule Violation: Overspeed
     speed_limit_kmh: 50
 
-    # Vektor arah yang diizinkan [dx, dy] dalam koordinat gambar
-    # Contoh: [0, 1] = bergerak ke bawah frame (mendekati kamera)
+    # Vektor arah default (dipakai jika 'lanes' tidak diisi)
     allowed_direction: [0, 1]
+
+    # Zona arah per jalur untuk jalan 2 arah (menggunakan cv2.pointPolygonTest)
+    # Sintaks polygon: daftar titik sudut [x, y] berurutan mengelilingi jalur (searah/berlawanan jarum jam)
+    # Koordinat di OpenCV: (0, 0) di kiri-atas, x bertambah ke kanan, y bertambah ke bawah
+    lanes:
+      - name: jalur_kiri
+        polygon:
+          - [0, 200]     # kiri-atas
+          - [640, 200]   # kanan-atas
+          - [640, 720]   # kanan-bawah
+          - [0, 720]     # kiri-bawah
+        allowed_direction: [0, -1] # ke atas (menjauhi kamera)
+
+      - name: jalur_kanan
+        polygon:
+          - [640, 200]   # kiri-atas
+          - [1280, 200]  # kanan-atas
+          - [1280, 720]  # kanan-bawah
+          - [640, 720]   # kiri-bawah
+        allowed_direction: [0, 1] # ke bawah (mendekati kamera)
 
     # Garis hitung virtual (Counting Line) dalam piksel [x1, y1], [x2, y2]
     # Akan digunakan mulai Milestone 3
@@ -31,10 +51,10 @@ cameras:
     calibration:
       # Urutan titik: kiri-atas, kanan-atas, kanan-bawah, kiri-bawah
       image_points:
-        - [450, 250]
-        - [780, 250]
-        - [1080, 620]
-        - [150, 620]
+        - [550, 250]
+        - [730, 250]
+        - [1280, 520]
+        - [0, 520]
       # Ukuran bidang nyata di jalan (meter)
       real_width_m: 10.0
       real_length_m: 25.0
