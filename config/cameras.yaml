@@ -5,7 +5,7 @@ cameras:
   - id: cam-01
     name: Simpang Utama (Sample MP4)
     # Bisa berupa: path file MP4 ("data/sample.mp4"), angka webcam (0), atau URL RTSP ("rtsp://...")
-    source: data/sample-wrong-way.mp4
+    source: data/sample.mp4
     loop: true # Jika MP4 habis, ulang dari awal agar mudah diuji
 
     # Optimasi Edge Computing (lihat docs/adr/0001-edge-friendly-cv-pipeline.md)
@@ -15,7 +15,7 @@ cameras:
       conf: 0.51 # Ambang minimum confidence (mengurangi false positive billboard->bus)
 
     # Batas kecepatan (km/jam) untuk rule Violation: Overspeed
-    speed_limit_kmh: 50
+    speed_limit_kmh: 111
 
     # Vektor arah default (dipakai jika 'lanes' tidak diisi)
     allowed_direction: [0, 1]
@@ -43,18 +43,18 @@ cameras:
     # Garis hitung virtual (Counting Line) dalam piksel [x1, y1], [x2, y2]
     # Akan digunakan mulai Milestone 3
     counting_line:
-      start: [100, 400]
-      end: [1100, 400]
+      start: [100, 450]
+      end: [1100, 450]
 
     # Calibration homografi 4 titik (piksel -> meter dunia nyata)
     # Akan digunakan mulai Milestone 3 untuk estimasi kecepatan km/jam
     calibration:
       # Urutan titik: kiri-atas, kanan-atas, kanan-bawah, kiri-bawah
       image_points:
-        - [550, 250]
-        - [730, 250]
-        - [1280, 520]
-        - [0, 520]
+        - [511, 300]
+        - [764, 300]
+        - [1232, 600]
+        - [18, 600]
       # Ukuran bidang nyata di jalan (meter)
-      real_width_m: 10.0
-      real_length_m: 25.0
+      real_width_m: 27.0
+      real_length_m: 85.0

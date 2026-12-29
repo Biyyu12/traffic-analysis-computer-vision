@@ -52,6 +52,10 @@ class Calibration:
             real_length_m=float(calibration_cfg["real_length_m"]),
         )
 
+    def contains(self, point: tuple[float, float]) -> bool:
+        """Cek apakah titik piksel (x, y) berada di dalam atau tepat di tepi area Calibration."""
+        return cv2.pointPolygonTest(self.image_points, (float(point[0]), float(point[1])), False) >= 0
+
     def to_world(self, point: tuple[float, float]) -> tuple[float, float]:
         """Konversi satu titik piksel (x, y) ke koordinat meter (X, Y)."""
         src = np.array([[[point[0], point[1]]]], dtype=np.float32)

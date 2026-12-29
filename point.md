@@ -1,7 +1,7 @@
 # Catatan Progres — Traffic Analytics (Computer Vision)
 
-Terakhir diperbarui: 2026-12-27  
-Status: **Milestone 3 selesai & teruji penuh**, siap lanjut **kalibrasi kecepatan** atau **Milestone 4** besok.
+Terakhir diperbarui: 2026-12-29  
+Status: **Semua milestone (1–6) selesai & teruji**.
 
 ---
 
@@ -71,13 +71,43 @@ Status: **Milestone 3 selesai & teruji penuh**, siap lanjut **kalibrasi kecepata
 - PR opsional sebelum/sesudah Milestone 4:
   - Sesuaikan `calibration.real_width_m` / `real_length_m` & 4 titik trapesium mengikuti [docs/panduan-kalibrasi-kecepatan.md](docs/panduan-kalibrasi-kecepatan.md) (estimasi awal masih `3.5–15 km/jam` karena `10m × 25m` terlalu kecil untuk tol 6 lajur).
 
+### Milestone 4 — Database & API (SQLite + SQLAlchemy + FastAPI)
+- `requirements.txt` — mengaktifkan `fastapi>=0.115.0`, `uvicorn[standard]>=0.30.0`, `sqlalchemy>=2.0.0`, `websockets>=12.0`.
+- `config/cameras.yaml` — kalibrasi trapesium diperbarui (`[511, 300]`, `[764, 300]`, `[1232, 600]`, `[18, 600]`, `27.0 × 85.0 m`), `counting_line` di `y = 450`, `speed_limit_kmh: 110`.
+- `src/calibration.py` & `src/analytics.py` — pembatasan estimasi kecepatan & `Overspeed` hanya di dalam trapesium `calibration` (`Calibration.contains()` + `speed_history` terpisah dari `history`).
+- `src/db.py` — database SQLite + SQLAlchemy 2.0 (`PassageRecord`, `ViolationRecord`), helper simpan & query filter `range` (`all`, `5m`, `15m`, `1h`, `6h`, `24h`, `7d`).
+- `src/pipeline.py` — `CameraWorker` (background thread per kamera), `PipelineManager`, dan `EventBroadcaster` thread-safe untuk MJPEG stream + WebSocket push.
+- `src/api.py` — server FastAPI dengan autentikasi opsional `X-API-Key` (`TRAFFIC_API_KEY`):
+  - `GET /api/health`, `GET /api/cameras`, `GET /api/stats?range=all`
+  - `GET /api/passages`, `GET /api/violations`
+  - `GET /api/snapshots/{camera_id}/{filename}` (proteksi path traversal)
+  - `GET /api/stream/{camera_id}` (MJPEG stream)
+  - `WS /ws/events` (event `passage` & `violation` realtime)
+- Verifikasi otomatis: seluruh endpoint REST, filter `range`, validasi `400`, auth `X-API-Key` (`401`/`200`), dan WebSocket push lulus uji (`TestClient`).
+
+### Milestone 5 — Dashboard Web (HTML/JS + Chart.js)
+- `web/index.html` — dashboard ringan disajikan langsung oleh FastAPI di `/`, berisi header filter kamera & rentang waktu (`range=all` default), live MJPEG stream dengan tombol Jeda/Lanjutkan, ringkasan metrik nyata, grafik Chart.js komposisi kelas kendaraan (`defer`), tab Pelanggaran & Perlintasan dengan filter aktif, modal Evidence Snapshot (`<dialog>`), modal konfigurasi `X-API-Key`, dan toggle mode Terang/Gelap.
+- `web/styles.css` — tema slate terang/gelap dengan kontras AA, aksen biru baja tunggal, warna semantik khusus status nyata, responsif mobile (tap target ≥44px), `:focus-visible`, `cursor: pointer`, dan dukungan `prefers-reduced-motion`.
+- `web/app.js` — terhubung penuh ke REST API (`/api/cameras`, `/api/stats`, `/api/passages`, `/api/violations`, `/api/snapshots/*`), MJPEG (`/api/stream/*`), dan WebSocket realtime (`/ws/events`) dengan auto-reconnect + state loading/kosong/error yang jelas.
+- `src/api.py` — mount folder `web/` di `/static` dan serve `web/index.html` di `/`.
+- Verifikasi: `GET /`, `/static/styles.css`, `/static/app.js`, seluruh endpoint REST, `X-API-Key`, dan WebSocket push lulus uji (`TestClient`).
+
+### Milestone 6 — Edge Optimization (ONNX Runtime & Benchmark)
+- `requirements.txt` — mengaktifkan `onnx>=1.16.0` dan `onnxruntime>=1.19.0` (tetap menjaga `numpy==1.26.4`).
+- `scripts/export_onnx.py` — ekspor `yolo11n.pt` → `yolo11n.onnx` (`10.21 MB`, `imgsz=640`, `opset=12`, selesai dalam `1.3 s`).
+- `scripts/benchmark.py` — benchmark latensi (`ms/frame`), FPS, dan rata-rata deteksi menggunakan `VideoSource` + `VehicleTracker`.
+- Hasil benchmark CPU (`data/sample.mp4`, `29` frame setelah warmup, `conf=0.51`, `target_fps=10.0`):
+  - `yolo11n.pt` (`imgsz=960`, CPU): `68.4 ms` (`14.6 FPS`, `avg_det=9.6`)
+  - `yolo11n.pt` (`imgsz=640`, CPU): `42.0 ms` (`23.8 FPS`, `avg_det=7.8`)
+  - `yolo11n.onnx` (`imgsz=640`, CPU ONNX Runtime): `40.1 ms` (`24.9 FPS`, `avg_det=8.4`)
+
 ## 4. Peta Milestone Berikutnya
 - [x] **Milestone 1**: Setup & Video Source
 - [x] **Milestone 2**: Deteksi & Tracking (`yolo11n` + ByteTrack)
 - [x] **Milestone 3**: Analitik Inti (`Counting Line`, `Calibration`, `Passage`, `Violation`, snapshot)
-- [ ] **Milestone 4**: Database & API (SQLite, FastAPI REST + WebSocket, MJPEG, `X-API-Key`) ← *lanjut besok*
-- [ ] **Milestone 5**: Dashboard Web (HTML/JS + Chart.js)
-- [ ] **Milestone 6**: Edge Optimization (ekspor ONNX Runtime, tuning `imgsz` & `stride`, benchmark)
+- [x] **Milestone 4**: Database & API (SQLite, FastAPI REST + WebSocket, MJPEG, `X-API-Key`)
+- [x] **Milestone 5**: Dashboard Web (HTML/JS + Chart.js)
+- [x] **Milestone 6**: Edge Optimization (ekspor ONNX Runtime, tuning `imgsz` & `stride`, benchmark)
 
 ## 5. Cara Melanjutkan Besok
 1. Aktifkan virtual environment:

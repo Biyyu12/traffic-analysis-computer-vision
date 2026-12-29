@@ -63,7 +63,10 @@ class Violation:
 class _TrackState:
     """Riwayat gerak sementara satu Vehicle untuk estimasi kecepatan, arah, dan crossing."""
 
-    history: deque[tuple[float, tuple[int, int], tuple[float, float]]] = field(
+    history: deque[tuple[float, tuple[int, int]]] = field(
+        default_factory=lambda: deque(maxlen=6)
+    )
+    speed_history: deque[tuple[float, tuple[float, float]]] = field(
         default_factory=lambda: deque(maxlen=6)
     )
     counted: bool = False
@@ -121,6 +124,7 @@ class TrafficAnalytics:
         min_direction_px: float = 25.0,
         min_wrong_way_frames: int = 4,
         min_speed_dt_s: float = 0.15,
+        min_speed_points: int = 4,
         max_stale_s: float = 10.0,
     ) -> None:
         self.camera_id = camera_id
@@ -135,6 +139,7 @@ class TrafficAnalytics:
         self.min_direction_px = float(min_direction_px)
         self.min_wrong_way_frames = int(min_wrong_way_frames)
         self.min_speed_dt_s = float(min_speed_dt_s)
+        self.min_speed_points = int(min_speed_points)
         self.max_stale_s = float(max_stale_s)
 
         self._states: dict[int, _TrackState] = {}
@@ -171,6 +176,7 @@ class TrafficAnalytics:
             speed_limit_kmh=float(camera_cfg.get("speed_limit_kmh", 50.0)),
             allowed_direction=(float(direction[0]), float(direction[1])),
             lanes=lanes,
+            min_speed_points=int(camera_cfg.get("min_speed_points", 4)),
         )
 
     def _get_allowed_dir(self, foot_point: tuple[int, int]) -> tuple[float, float] | None:
@@ -228,7 +234,7 @@ class TrafficAnalytics:
 
         for v in vehicles:
             foot = v.foot_point
-            world = self.calibration.to_world(foot)
+            in_calibration = self.calibration.contains(foot)
 
             state = self._states.get(v.track_id)
             if state is None:
@@ -236,18 +242,23 @@ class TrafficAnalytics:
                 self._states[v.track_id] = state
 
             prev_entry = state.history[-1] if state.history else None
-            state.history.append((timestamp_s, foot, world))
+            state.history.append((timestamp_s, foot))
             state.last_seen_s = timestamp_s
 
-            # 1) Estimasi kecepatan dari titik terlama di window -> terbaru (lebih halus dari 1 frame)
-            if len(state.history) >= 2:
-                old_t, old_foot, old_world = state.history[0]
-                dt = timestamp_s - old_t
-                if dt >= self.min_speed_dt_s:
-                    dist_m = math.hypot(world[0] - old_world[0], world[1] - old_world[1])
-                    state.speed_kmh = (dist_m / dt) * 3.6
+            # 1) Estimasi kecepatan HANYA dari titik di dalam trapesium Calibration (cegah ekstrapolasi error)
+            if in_calibration:
+                world = self.calibration.to_world(foot)
+                state.speed_history.append((timestamp_s, world))
+                if len(state.speed_history) >= 6:
+                    old_t, old_world = state.speed_history[0]
+                    dt = timestamp_s - old_t
+                    if dt >= self.min_speed_dt_s:
+                        dist_m = math.hypot(world[0] - old_world[0], world[1] - old_world[1])
+                        state.speed_kmh = (dist_m / dt) * 3.6
 
-                # 2) Cek arah gerak terhadap allowed_direction milik jalur kendaraan (atau default global)
+            # 2) Cek arah gerak terhadap allowed_direction milik jalur kendaraan (berbasis piksel, berlaku di seluruh frame)
+            if len(state.history) >= 6:
+                _, old_foot = state.history[0]
                 dx = foot[0] - old_foot[0]
                 dy = foot[1] - old_foot[1]
                 disp_px = math.hypot(dx, dy)
@@ -265,15 +276,19 @@ class TrafficAnalytics:
                         state.wrong_way_streak = 0
                         state.is_wrong_way = False
 
-            # 3) Cek Violation: Overspeed & Wrong-Way (deduplikasi otomatis)
-            if state.speed_kmh > self.speed_limit_kmh:
+            # 3) Cek Violation: Overspeed (hanya di dalam Calibration & cukup titik stabil) & Wrong-Way (deduplikasi otomatis)
+            if (
+                in_calibration
+                and len(state.speed_history) >= self.min_speed_points
+                and state.speed_kmh > self.speed_limit_kmh
+            ):
                 self._record_violation(v, "overspeed", state.speed_kmh, timestamp_s, new_violations)
             if state.is_wrong_way:
                 self._record_violation(v, "wrong_way", state.speed_kmh, timestamp_s, new_violations)
 
             # 4) Cek Counting Line crossing tepat sekali per Vehicle
             if not state.counted and prev_entry is not None:
-                _, prev_foot, _ = prev_entry
+                _, prev_foot = prev_entry
                 if _segments_intersect(prev_foot, foot, self.line_start, self.line_end):
                     state.counted = True
                     direction_label = "wrong_way" if state.is_wrong_way else "allowed"
