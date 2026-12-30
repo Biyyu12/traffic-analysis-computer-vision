@@ -12,9 +12,7 @@ Sistem analitik lalu lintas berbasis *computer vision*. Aplikasi ini mendeteksi 
 
 ## Demo
 
-<video src="public/demo-video.gif" controls width="100%">
-  Browser Anda tidak mendukung pemutar video HTML5. Silakan tonton atau unduh langsung file <a href="public/demo-video.mp4">public/demo-video.mp4</a>.
-</video>
+<img src="public/demo.gif" alt="Demo" width="100%" />
 
 ---
 
