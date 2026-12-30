@@ -132,6 +132,7 @@ class CameraWorker:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop_event.clear()
+        self._running = True
         self._thread = threading.Thread(target=self._run, name=f"worker-{self.camera_id}", daemon=True)
         self._thread.start()
 
@@ -242,6 +243,20 @@ class PipelineManager:
     def stop_all(self) -> None:
         for worker in self.workers.values():
             worker.stop()
+
+    def start_camera(self, camera_id: str) -> dict[str, Any] | None:
+        worker = self.workers.get(camera_id)
+        if worker is None:
+            return None
+        worker.start()
+        return worker.status()
+
+    def stop_camera(self, camera_id: str) -> dict[str, Any] | None:
+        worker = self.workers.get(camera_id)
+        if worker is None:
+            return None
+        worker.stop()
+        return worker.status()
 
     def list_cameras(self) -> list[dict[str, Any]]:
         return [w.status() for w in self.workers.values()]

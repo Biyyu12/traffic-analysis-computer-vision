@@ -62,7 +62,7 @@ def create_app(
     should_start = (
         auto_start
         if auto_start is not None
-        else os.getenv("TRAFFIC_AUTO_START", "1").strip() not in ("0", "false", "False")
+        else os.getenv("TRAFFIC_AUTO_START", "0").strip() not in ("0", "false", "False")
     )
 
     db = Database(db_url)
@@ -104,6 +104,13 @@ def create_app(
             raise HTTPException(status_code=404, detail="Dashboard belum tersedia.")
         return FileResponse(index_path, media_type="text/html")
 
+    @app.get("/control", include_in_schema=False)
+    def dashboard_control() -> FileResponse:
+        control_path = WEB_DIR / "control.html"
+        if not control_path.is_file():
+            raise HTTPException(status_code=404, detail="Dashboard control belum tersedia.")
+        return FileResponse(control_path, media_type="text/html")
+
     @app.get("/api/health", tags=["system"])
     def health() -> dict[str, Any]:
         return {
@@ -115,6 +122,26 @@ def create_app(
     def cameras() -> dict[str, Any]:
         manager = manager_holder.get("manager")
         return {"cameras": manager.list_cameras() if manager else []}
+
+    @app.post("/api/cameras/{camera_id}/start", dependencies=[Depends(verify_api_key)], tags=["cameras"])
+    def start_camera(camera_id: str) -> dict[str, Any]:
+        manager = manager_holder.get("manager")
+        if manager is None:
+            raise HTTPException(status_code=503, detail="Pipeline manager belum siap.")
+        result = manager.start_camera(camera_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' tidak ditemukan.")
+        return {"camera": result}
+
+    @app.post("/api/cameras/{camera_id}/stop", dependencies=[Depends(verify_api_key)], tags=["cameras"])
+    def stop_camera(camera_id: str) -> dict[str, Any]:
+        manager = manager_holder.get("manager")
+        if manager is None:
+            raise HTTPException(status_code=503, detail="Pipeline manager belum siap.")
+        result = manager.stop_camera(camera_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' tidak ditemukan.")
+        return {"camera": result}
 
     @app.get("/api/stats", dependencies=[Depends(verify_api_key)], tags=["analytics"])
     def stats(

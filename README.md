@@ -6,7 +6,17 @@
 ![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-Edge_Ready-005CED?logo=onnx&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-SQLAlchemy_2.0-003B57?logo=sqlite&logoColor=white)
 
-Sistem analitik lalu lintas berbasis *computer vision* yang dirancang ringan untuk perangkat *edge* namun siap dikembangkan secara lokal di GPU laptop. Aplikasi ini mendeteksi dan melacak kendaraan, menghitung perlintasan pada garis virtual, mengestimasi kecepatan menggunakan kalibrasi homografi 4 titik, mendeteksi pelanggaran (*Overspeed* dan *Wrong-Way*), menyimpan bukti gambar, serta menyajikan dashboard web *realtime* melalui FastAPI.
+Sistem analitik lalu lintas berbasis *computer vision*. Aplikasi ini mendeteksi dan melacak kendaraan, menghitung perlintasan pada garis virtual, mengestimasi kecepatan menggunakan kalibrasi homografi 4 titik, mendeteksi pelanggaran (*Overspeed* dan *Wrong-Way*), menyimpan bukti gambar, serta menyajikan dashboard web *realtime* melalui FastAPI.
+
+---
+
+## Demo
+
+<video src="public/demo-video.mp4" controls width="100%">
+  Browser Anda tidak mendukung pemutar video HTML5. Silakan tonton atau unduh langsung file <a href="public/demo-video.mp4">public/demo-video.mp4</a>.
+</video>
+
+> File video: [public/demo-video.mp4](public/demo-video.mp4)
 
 ---
 

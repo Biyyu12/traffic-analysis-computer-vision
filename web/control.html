@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Traffic Analytics Dashboard (Play / Stop)</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script defer src="/static/control.js"></script>
+  <style>
+    .stream-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-danger {
+      color: var(--danger);
+      background: var(--surface);
+      border-color: var(--danger);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger);
+      color: #ffffff;
+    }
+    html[data-theme="dark"] .btn-danger:hover:not(:disabled) {
+      color: #0f1216;
+    }
+    .video-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .video-badge.playing {
+      color: var(--ok);
+      border-color: var(--ok);
+    }
+    .video-badge.stopped {
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Traffic Analytics</h1>
+      <span id="ws-status" class="status-text" aria-live="polite">
+        <span class="status-dot" id="ws-dot" aria-hidden="true"></span>
+        <span id="ws-label">Menghubungkan...</span>
+      </span>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label for="camera-select">Kamera</label>
+        <select id="camera-select" aria-label="Pilih kamera">
+          <option value="">Memuat...</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="range-select">Rentang waktu</label>
+        <select id="range-select" aria-label="Filter rentang waktu">
+          <option value="all" selected>Semua (all)</option>
+          <option value="5m">5 menit</option>
+          <option value="15m">15 menit</option>
+          <option value="1h">1 jam</option>
+          <option value="6h">6 jam</option>
+          <option value="24h">24 jam</option>
+          <option value="7d">7 hari</option>
+        </select>
+      </div>
+
+      <button type="button" id="api-key-btn" class="btn btn-secondary">API Key</button>
+      <button type="button" id="theme-toggle" class="btn btn-secondary" aria-pressed="false">Mode Gelap</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="global-error" class="banner banner-error" role="alert" hidden></div>
+
+    <section class="primary-grid" aria-label="Pantauan langsung dan ringkasan statistik">
+      <div class="stream-panel">
+        <div class="panel-header">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 id="stream-title">Stream Kamera</h2>
+            <span id="video-state-badge" class="video-badge stopped">STOP</span>
+          </div>
+          <div class="stream-actions">
+            <button type="button" id="play-btn" class="btn btn-primary" disabled>Play</button>
+            <button type="button" id="stop-btn" class="btn btn-danger" disabled>Stop</button>
+          </div>
+        </div>
+
+        <div class="stream-frame">
+          <img
+            id="mjpeg-stream"
+            width="1280"
+            height="720"
+            fetchpriority="high"
+            alt="Tampilan langsung deteksi kendaraan dari kamera"
+            hidden
+          >
+          <div id="stream-placeholder" class="state-box">
+            Video dalam keadaan stop. Tekan tombol Play untuk memulai.
+          </div>
+        </div>
+
+        <dl class="metrics-row" aria-label="Ringkasan angka lalu lintas">
+          <div class="metric">
+            <dt>Total Perlintasan</dt>
+            <dd id="metric-passages">0</dd>
+          </div>
+          <div class="metric">
+            <dt>Rata-rata Kecepatan</dt>
+            <dd id="metric-speed">0 km/jam</dd>
+          </div>
+          <div class="metric metric-alert">
+            <dt>Total Pelanggaran</dt>
+            <dd id="metric-violations">0</dd>
+          </div>
+        </dl>
+      </div>
+
+      <aside class="chart-panel" aria-label="Grafik komposisi kendaraan">
+        <div class="panel-header">
+          <h2>Komposisi kendaraan yang melintas</h2>
+          <span id="chart-range-label" class="muted">Semua waktu</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="class-chart" aria-label="Grafik jumlah perlintasan berdasarkan jenis kendaraan"></canvas>
+          <div id="chart-empty" class="state-box" hidden>
+            Belum ada perlintasan pada rentang waktu ini. Tekan Play untuk menjalankan pipeline kamera.
+          </div>
+        </div>
+        <ul id="class-summary" class="class-summary" aria-label="Rincian jumlah per kelas"></ul>
+      </aside>
+    </section>
+
+    <section class="events-section" aria-label="Daftar pelanggaran dan perlintasan">
+      <div class="events-header">
+        <div class="tabs" role="tablist" aria-label="Jenis data">
+          <button
+            type="button"
+            role="tab"
+            id="tab-violations"
+            class="tab active"
+            aria-selected="true"
+            aria-controls="panel-violations"
+          >Pelanggaran</button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-passages"
+            class="tab"
+            aria-selected="false"
+            aria-controls="panel-passages"
+          >Perlintasan</button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="field" id="violation-filter-wrap">
+            <label for="violation-type-filter">Tipe</label>
+            <select id="violation-type-filter">
+              <option value="">Semua</option>
+              <option value="overspeed">Overspeed</option>
+              <option value="wrong_way">Wrong-Way</option>
+            </select>
+          </div>
+
+          <div class="field" id="class-filter-wrap" hidden>
+            <label for="class-name-filter">Kelas</label>
+            <select id="class-name-filter">
+              <option value="">Semua</option>
+              <option value="car">Mobil (car)</option>
+              <option value="motorcycle">Motor (motorcycle)</option>
+              <option value="bus">Bus (bus)</option>
+              <option value="truck">Truk (truck)</option>
+            </select>
+          </div>
+
+          <button type="button" id="refresh-btn" class="btn btn-secondary">Muat Ulang</button>
+        </div>
+      </div>
+
+      <div id="panel-violations" role="tabpanel" aria-labelledby="tab-violations">
+        <div id="violations-state" class="state-box">Memuat data pelanggaran...</div>
+        <div class="table-wrap" id="violations-table-wrap" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">ID Track</th>
+                <th scope="col">Tipe</th>
+                <th scope="col">Kelas</th>
+                <th scope="col">Kecepatan</th>
+                <th scope="col">Batas</th>
+                <th scope="col">Waktu Video</th>
+                <th scope="col">Bukti</th>
+              </tr>
+            </thead>
+            <tbody id="violations-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-passages" role="tabpanel" aria-labelledby="tab-passages" hidden>
+        <div id="passages-state" class="state-box">Memuat data perlintasan...</div>
+        <div class="table-wrap" id="passages-table-wrap" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">ID Track</th>
+                <th scope="col">Kelas</th>
+                <th scope="col">Arah</th>
+                <th scope="col">Kecepatan</th>
+                <th scope="col">Waktu Video</th>
+                <th scope="col">Tercatat</th>
+              </tr>
+            </thead>
+            <tbody id="passages-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Traffic Analytics Lokal — Mode Kontrol Play / Stop</span>
+    <span style="display:inline-flex;gap:14px;">
+      <a href="/" class="footer-link">Dashboard Asli</a>
+      <a href="/docs" class="footer-link">Dokumentasi API (Swagger)</a>
+    </span>
+  </footer>
+
+  <dialog id="snapshot-dialog" class="dialog">
+    <div class="dialog-header">
+      <h2 id="snapshot-title">Bukti Pelanggaran</h2>
+      <button type="button" class="btn btn-secondary" data-close="snapshot-dialog">Tutup</button>
+    </div>
+    <img id="snapshot-img" width="1280" height="720" alt="Evidence snapshot pelanggaran lalu lintas">
+    <p id="snapshot-meta" class="muted"></p>
+  </dialog>
+
+  <dialog id="api-key-dialog" class="dialog dialog-small">
+    <form method="dialog" id="api-key-form">
+      <div class="dialog-header">
+        <h2>Konfigurasi API Key</h2>
+        <button type="button" class="btn btn-secondary" data-close="api-key-dialog">Tutup</button>
+      </div>
+      <p class="muted">Isi hanya jika server dijalankan dengan variabel lingkungan <code>TRAFFIC_API_KEY</code>.</p>
+      <div class="field-stack">
+        <label for="api-key-input">X-API-Key</label>
+        <input id="api-key-input" type="password" placeholder="Masukkan API key server" autocomplete="off">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="api-key-clear" class="btn btn-secondary">Hapus</button>
+        <button type="submit" class="btn btn-primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
